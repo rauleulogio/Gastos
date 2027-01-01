@@ -44,8 +44,8 @@
     </div>
 
     <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-      <button type="button" data-view="summary" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>📈</span><span>Resumen</span></button>
       <button type="button" data-view="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>✍️</span><span>Registrar Gasto</span></button>
+      <button type="button" data-view="summary" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>📈</span><span>Resumen</span></button>
       <button type="button" data-view="income" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>💰</span><span>Saldo Inicial</span></button>
       <button type="button" data-view="calendar" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>📅</span><span>Calendario</span></button>
       <button type="button" data-view="compare" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>⚖️</span><span>Comparar Meses</span></button>
@@ -1800,7 +1800,7 @@
         renderSummaryView();
       });
 
-      switchView('summary');
+      switchView('dashboard');
       renderAll();
       pullFromDrive(true);
     })();
