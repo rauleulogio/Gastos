@@ -1,4 +1,4 @@
-const CACHE = "gastos-pwa-v5";
+const CACHE = "gastos-pwa-v6";
 const ASSETS = [
   "./",
   "./index.html",
