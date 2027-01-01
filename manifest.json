@@ -1,10 +1,10 @@
 {
-  "name": "Dashboard de Gastos",
+  "name": "Control de Gastos",
   "short_name": "Gastos",
+  "start_url": "./",
   "scope": "./",
-  "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f1f5f9",
+  "background_color": "#ffffff",
   "theme_color": "#0f766e",
   "icons": [
     {
