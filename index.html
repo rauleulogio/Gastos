@@ -22,7 +22,7 @@
     };
   </script>
   <style>
-    body { -webkit-tap-highlight-color: transparent;padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+    body { -webkit-tap-highlight-color: transparent; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .tabular-nums { font-variant-numeric: tabular-nums; }
@@ -44,7 +44,8 @@
     </div>
 
     <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
-      <button type="button" data-view="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>🏠</span><span>Resumen</span></button>
+      <button type="button" data-view="summary" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>📈</span><span>Resumen</span></button>
+      <button type="button" data-view="dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>✍️</span><span>Registrar Gasto</span></button>
       <button type="button" data-view="income" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>💰</span><span>Saldo Inicial</span></button>
       <button type="button" data-view="calendar" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>📅</span><span>Calendario</span></button>
       <button type="button" data-view="compare" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors"><span>⚖️</span><span>Comparar Meses</span></button>
@@ -82,6 +83,141 @@
     </header>
 
     <main class="flex-1 px-4 py-4 pb-20 max-w-5xl w-full mx-auto space-y-4">
+      <!-- SUMMARY (RESUMEN GRÁFICO CON FILTROS) -->
+      <div id="view-summary" class="view-section hidden space-y-4">
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <span>🎛️</span><span>Filtros</span>
+            </div>
+            <button id="sumResetFilters" type="button" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">Limpiar filtros</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <select id="sumFilterPeriod" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-medium"></select>
+            <select id="sumFilterOwner" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-medium">
+              <option value="all">Todos los titulares</option>
+              <option value="Raúl">Raúl</option>
+              <option value="Karla">Karla</option>
+            </select>
+            <select id="sumFilterCategory" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-medium"></select>
+            <select id="sumFilterMethod" class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm font-medium">
+              <option value="all">Todos los métodos</option>
+              <option value="Efectivo / Débito">Efectivo / Débito</option>
+              <option value="Tarjeta Crédito">Tarjeta Crédito</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <span>Saldo Real Neto</span><span>👛</span>
+            </div>
+            <div id="sumNetBalance" class="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">S/. 0.00</div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums pt-0.5">
+              <span id="sumIncomeSub">Ingresos: S/. 0.00</span>
+              <span id="sumExpenseSub">Gastos: S/. 0.00</span>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <span>% Gasto / Ingresos</span><span>📈</span>
+            </div>
+            <div id="sumRatioPct" class="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">0.0%</div>
+            <div class="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div id="sumRatioBar" class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width:0%"></div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <span>Tarjeta de Crédito</span><span>💳</span>
+            </div>
+            <div id="sumCreditUsed" class="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">S/. 0.00</div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums pt-0.5">
+              <span id="sumCreditAvail">Disponible TC: S/. 0.00</span>
+              <span id="sumCreditLine">Línea: S/. 0.00</span>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <span>Pendiente por Pagar</span><span>⏱️</span>
+            </div>
+            <div id="sumPendingVal" class="text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">S/. 0.00</div>
+            <div id="sumPendingHint" class="text-[11px] text-slate-500 pt-0.5">Todos los movimientos pagados</div>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+            <div>
+              <h2 class="text-sm font-bold">Gastos por Categoría (Mayor a Menor)</h2>
+              <p class="text-xs text-slate-500">Haz clic en una barra para filtrar los movimientos por categoría</p>
+            </div>
+            <div id="sumCategoryBars" class="space-y-3"></div>
+          </div>
+
+          <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4">
+            <div class="space-y-4">
+              <div>
+                <h2 class="text-sm font-bold">Método de Pago</h2>
+                <p class="text-xs text-slate-500">Tarjeta de Crédito vs. Efectivo / Débito</p>
+              </div>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">Efectivo / Débito</span>
+                  <span id="sumDebitAmount" class="font-bold tabular-nums">S/. 0.00</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div id="sumDebitBar" class="h-full rounded-full bg-emerald-600 transition-all duration-300" style="width:0%"></div>
+                </div>
+                <div id="sumDebitPct" class="text-right text-[11px] text-slate-500 tabular-nums">0.0% del total</div>
+              </div>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">Tarjeta Crédito</span>
+                  <span id="sumCreditMethodAmount" class="font-bold tabular-nums">S/. 0.00</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div id="sumCreditMethodBar" class="h-full rounded-full bg-violet-600 transition-all duration-300" style="width:0%"></div>
+                </div>
+                <div id="sumCreditMethodPct" class="text-right text-[11px] text-slate-500 tabular-nums">0.0% del total</div>
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+              <span class="text-slate-500">Total movimientos filtrados:</span>
+              <strong id="sumFilteredCount" class="tabular-nums">0 registros</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold">Histórico de Saldo Neto Mes a Mes</h2>
+              <p class="text-xs text-slate-500">Comparativa de Ingresos vs. Gastos vs. Saldo Neto por hoja/periodo</p>
+            </div>
+            <div id="sumHistoryLegend" class="flex items-center gap-3 text-[11px] text-slate-500">
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-emerald-500"></i>Ingresos</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-rose-500"></i>Gastos</span>
+              <span class="flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-sky-500"></i>Saldo Neto</span>
+            </div>
+          </div>
+          <div class="relative h-60"><canvas id="summaryHistoryChart"></canvas></div>
+          <div id="sumHistoryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1"></div>
+        </section>
+
+        <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <div>
+            <h2 class="text-sm font-bold">Detalle de Gasto por Categoría sobre Ingresos Totales</h2>
+            <p id="sumIncomeDetailSub" class="text-xs text-slate-500">Todas las categorías respecto al total de ingresos (S/. 0.00)</p>
+          </div>
+          <div id="sumCategoryCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        </section>
+      </div>
+
       <!-- DASHBOARD -->
       <div id="view-dashboard" class="view-section space-y-4">
         <div id="dashboardCardsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -155,9 +291,24 @@
         </section>
 
         <section class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-semibold">Movimientos</h2>
-            <span id="movementsCount" class="text-xs text-slate-500 tabular-nums">0</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold">Movimientos</h2>
+              <span id="movementsCount" class="text-xs text-slate-500 tabular-nums">0</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="regQuickPendingBtn" type="button" class="hidden px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold tabular-nums hover:opacity-90">
+                ⏳ Pendientes: <span id="regPendingCount">0</span>
+              </button>
+              <button id="regResetFilters" type="button" class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline">Limpiar filtros</button>
+            </div>
+          </div>
+          <div id="regPendingQuickPanel" class="hidden rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-900 dark:text-amber-200">⚡ Acceso rápido a pendientes</span>
+              <button id="regPayAllPendingBtn" type="button" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">Marcar todos pagados</button>
+            </div>
+            <div id="regPendingQuickList" class="divide-y divide-amber-200/70 dark:divide-amber-800/50"></div>
           </div>
           <input id="searchInput" type="search" placeholder="Buscar descripción, método o fecha..." class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm" />
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -486,7 +637,7 @@
       let editingIncomeId = null;
       let editingExpenseId = null;
       let wizardHasCredit = false;
-      let pieChartInstance = null, barChartInstance = null, compareChartInstance = null;
+      let pieChartInstance = null, barChartInstance = null, compareChartInstance = null, summaryHistoryChartInstance = null;
 
       const getTodayISO = () => new Date().toISOString().slice(0, 10);
       const fmtPen = (n) => 'S/. ' + Number(n || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -668,9 +819,7 @@
 
         if (Array.isArray(data.sheets)) {
           const validBackendSheets = data.sheets.filter(name => name && name !== 'Panel de Control de Gastos');
-
           validBackendSheets.forEach(name => removeDeletedSheet(name));
-
           validBackendSheets.forEach(name => {
             if (!state.profiles[name]) {
               const meta = detectSheetMonthYear(name, null);
@@ -679,7 +828,6 @@
             }
             state.hiddenProfiles = (state.hiddenProfiles || []).filter(x => x !== name);
           });
-
           Object.keys(state.profiles).forEach(profileName => {
             if (profileName === 'Panel de Control de Gastos') return;
             if (!validBackendSheets.includes(profileName) && profileName !== state.activeProfile) {
@@ -689,7 +837,6 @@
         }
 
         const p = getCurrentProfile();
-
         if (data.meta && typeof data.meta === 'object') {
           if (typeof data.meta.hasCredit === 'boolean') p.hasCredit = data.meta.hasCredit;
           if (typeof data.meta.creditLimit === 'number') p.creditLimit = data.meta.creditLimit;
@@ -720,14 +867,14 @@
             const paymentMethod = hasServerMethod ? normalizePaymentMethod(it.metodoPago) : (prev ? normalizePaymentMethod(prev.paymentMethod) : 'Efectivo / Débito');
             return { id: `srv-${sheetName}-${rowNum}`, row: rowNum, date: fecha, description: desc, category: normalizeCategory(it.categoria), paymentMethod, amount: monto, paid: Boolean(it.pagado) };
           })
-          .filter(ex => !isNoiseExpense(ex) && !queue.some(q => q.sheet === sheetName && ((q.row && ex.row === q.row) || (q.desc && ex.description === q.desc && Math.abs(ex.amount - q.monto) < 0.01))));
+          .filter(ex => !isNoiseExpense(ex) && !queue.some(q => q.sheet === sheetName && ((q.row && ex.row === q.row) || (q.desc && ex.description === q.desc && Math.abs(ex.amount - (q.amount ?? q.monto ?? 0)) < 0.01))));
 
         p.expenses = items; p.isDemo = false;
         saveState(); renderAll(); setSyncStatus(true);
         if (!silent) showToast('Sincronizado con Drive');
       }
 
-      const VIEW_TITLES = { dashboard: 'Resumen', income: 'Saldo Inicial', calendar: 'Calendario', compare: 'Comparar Meses', charts: 'Gráficos y Estadísticas', frequent: 'Más Repetidos', insights: 'Recomendaciones', sheets: 'Mis Hojas', settings: 'Conexión Drive' };
+      const VIEW_TITLES = { summary: 'Resumen', dashboard: 'Registrar Gasto', income: 'Saldo Inicial', calendar: 'Calendario', compare: 'Comparar Meses', charts: 'Gráficos y Estadísticas', frequent: 'Más Repetidos', insights: 'Recomendaciones', sheets: 'Mis Hojas', settings: 'Conexión Drive' };
       function openSidebar() { document.getElementById('sidebar').classList.remove('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.remove('hidden'); }
       function closeSidebar() { document.getElementById('sidebar').classList.add('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.add('hidden'); }
       function switchView(view) {
@@ -742,6 +889,7 @@
         closeSidebar(); renderActiveSubView();
       }
       function renderActiveSubView() {
+        if (activeView === 'summary') renderSummaryView();
         if (activeView === 'income') renderIncomeView();
         if (activeView === 'calendar') renderCalendarView();
         if (activeView === 'compare') renderCompareView();
@@ -914,7 +1062,8 @@
         document.getElementById('calCountTotal').textContent = String(expenses.length);
         const byDay = {};
         expenses.forEach(ex => {
-          const parts = String(ex.date || '').split('-');
+          const rawDate = String(ex.date || '').slice(0, 10);
+          const parts = rawDate.split('-');
           const d = parts.length === 3 ? Number(parts[2]) : 1;
           if (!byDay[d]) byDay[d] = { paid: 0, pending: 0, items: [] };
           if (ex.paid) byDay[d].paid += Number(ex.amount || 0); else byDay[d].pending += Number(ex.amount || 0);
@@ -1052,86 +1201,36 @@
         }
 
         const totalAll = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-        const debitPaid = expenses
-          .filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Efectivo / Débito')
-          .reduce((s, e) => s + Number(e.amount || 0), 0);
-        const creditPaid = expenses
-          .filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Tarjeta Crédito')
-          .reduce((s, e) => s + Number(e.amount || 0), 0);
+        const debitPaid = expenses.filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Efectivo / Débito').reduce((s, e) => s + Number(e.amount || 0), 0);
+        const creditPaid = expenses.filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Tarjeta Crédito').reduce((s, e) => s + Number(e.amount || 0), 0);
         const paidAll = debitPaid + creditPaid;
         const pending = expenses.filter(e => !e.paid).reduce((s, e) => s + Number(e.amount || 0), 0);
         const generalBalance = budget - (hasCredit ? debitPaid : paidAll);
 
         const cards = [];
-
         const byCat = {};
-        expenses.forEach(e => {
-          const c = normalizeCategory(e.category);
-          byCat[c] = (byCat[c] || 0) + Number(e.amount || 0);
-        });
+        expenses.forEach(e => { const c = normalizeCategory(e.category); byCat[c] = (byCat[c] || 0) + Number(e.amount || 0); });
         const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
         if (topCat) {
           const topCatPct = totalAll > 0 ? Math.round((topCat[1] / totalAll) * 100) : 0;
-          cards.push({
-            icon: '📊',
-            title: 'Concentración por categoría',
-            theme: topCatPct >= 40
-              ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100'
-              : 'bg-sky-50 border-sky-200 text-sky-950 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-100',
-            text: `<strong>${topCat[0]}</strong> concentra el <strong>${topCatPct}%</strong> (${fmtPen(topCat[1])}).`
-          });
+          cards.push({ icon: '📊', title: 'Concentración por categoría', theme: topCatPct >= 40 ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100' : 'bg-sky-50 border-sky-200 text-sky-950 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-100', text: `<strong>${topCat[0]}</strong> concentra el <strong>${topCatPct}%</strong> (${fmtPen(topCat[1])}).` });
         }
 
         const repMap = {};
-        expenses.forEach(e => {
-          const k = String(e.description || '').trim().toLowerCase();
-          if (!repMap[k]) repMap[k] = { name: e.description.trim(), count: 0, total: 0 };
-          repMap[k].count += 1;
-          repMap[k].total += Number(e.amount || 0);
-        });
+        expenses.forEach(e => { const k = String(e.description || '').trim().toLowerCase(); if (!repMap[k]) repMap[k] = { name: e.description.trim(), count: 0, total: 0 }; repMap[k].count += 1; repMap[k].total += Number(e.amount || 0); });
         const topRep = Object.values(repMap).filter(x => x.count >= 2).sort((a, b) => b.total - a.total)[0];
         const repPct = topRep && totalAll > 0 ? Math.round((topRep.total / totalAll) * 100) : 0;
-        cards.push({
-          icon: '🔁',
-          title: 'Fugas en gastos repetidos',
-          theme: 'bg-violet-50 border-violet-200 text-violet-950 dark:bg-violet-950/50 dark:border-violet-800 dark:text-violet-100',
-          text: topRep
-            ? `<strong>${topRep.name}</strong> se repitió <strong>${topRep.count} veces</strong> (${fmtPen(topRep.total)}, <strong>${repPct}%</strong>).`
-            : 'Sin gastos repetidos 2+ veces en esta hoja.'
-        });
+        cards.push({ icon: '🔁', title: 'Fugas en gastos repetidos', theme: 'bg-violet-50 border-violet-200 text-violet-950 dark:bg-violet-950/50 dark:border-violet-800 dark:text-violet-100', text: topRep ? `<strong>${topRep.name}</strong> se repitió <strong>${topRep.count} veces</strong> (${fmtPen(topRep.total)}, <strong>${repPct}%</strong>).` : 'Sin gastos repetidos 2+ veces en esta hoja.' });
 
         if (hasCredit) {
           const creditPct = creditLimit > 0 ? Math.round((creditPaid / creditLimit) * 100) : 0;
-          cards.push({
-            icon: '💳',
-            title: 'Uso de Tarjeta de Crédito',
-            theme: creditPct >= 50
-              ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
-              : 'bg-indigo-50 border-indigo-200 text-indigo-950 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-100',
-            text: `Usaste <strong>${creditPct}%</strong> de tu línea (${fmtPen(creditPaid)} de ${fmtPen(creditLimit)}).`
-          });
+          cards.push({ icon: '💳', title: 'Uso de Tarjeta de Crédito', theme: creditPct >= 50 ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100' : 'bg-indigo-50 border-indigo-200 text-indigo-950 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-100', text: `Usaste <strong>${creditPct}%</strong> de tu línea (${fmtPen(creditPaid)} de ${fmtPen(creditLimit)}).` });
         } else {
-          cards.push({
-            icon: '💵',
-            title: 'Modo Efectivo / Débito',
-            theme: 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
-            text: 'Esta hoja opera sin tarjeta de crédito.'
-          });
+          cards.push({ icon: '💵', title: 'Modo Efectivo / Débito', theme: 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100', text: 'Esta hoja opera sin tarjeta de crédito.' });
         }
 
-        const coverageText = pending <= 0
-          ? 'No tienes pendientes por cubrir.'
-          : generalBalance >= pending
-            ? `Tu saldo cubre los pendientes (${Math.round((pending / Math.max(generalBalance, 1)) * 100)}% de tu liquidez).`
-            : `Alerta: te faltarían <strong>${fmtPen(pending - Math.max(generalBalance, 0))}</strong> para cubrir pendientes.`;
-        cards.push({
-          icon: '⏳',
-          title: 'Pendientes y liquidez',
-          theme: generalBalance < pending && pending > 0
-            ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
-            : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
-          text: `Saldo disponible: <strong>${fmtPen(generalBalance)}</strong>. Pendientes: <strong>${fmtPen(pending)}</strong>. ${coverageText}`
-        });
+        const coverageText = pending <= 0 ? 'No tienes pendientes por cubrir.' : generalBalance >= pending ? `Tu saldo cubre los pendientes (${Math.round((pending / Math.max(generalBalance, 1)) * 100)}% de tu liquidez).` : `Alerta: te faltarían <strong>${fmtPen(pending - Math.max(generalBalance, 0))}</strong> para cubrir pendientes.`;
+        cards.push({ icon: '⏳', title: 'Pendientes y liquidez', theme: generalBalance < pending && pending > 0 ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100' : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100', text: `Saldo disponible: <strong>${fmtPen(generalBalance)}</strong>. Pendientes: <strong>${fmtPen(pending)}</strong>. ${coverageText}` });
 
         const meta = detectSheetMonthYear(state.activeProfile, p);
         const daysInMonth = new Date(meta.year, meta.monthIndex + 1, 0).getDate();
@@ -1141,53 +1240,28 @@
         const dailyAvg = paidAll / elapsedDays;
         const projectedTotal = dailyAvg * daysInMonth;
         const overBudget = budget > 0 && projectedTotal > budget;
-        cards.push({
-          icon: '⏱️',
-          title: 'Ritmo y proyección del mes',
-          theme: overBudget
-            ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100'
-            : 'bg-cyan-50 border-cyan-200 text-cyan-950 dark:bg-cyan-950/50 dark:border-cyan-800 dark:text-cyan-100',
-          text: `Promedio pagado: <strong>${fmtPen(dailyAvg)}/día</strong>. Proyección a ${daysInMonth} días: <strong>${fmtPen(projectedTotal)}</strong>${budget > 0 ? (overBudget ? ` (supera tu saldo inicial en ${fmtPen(projectedTotal - budget)})` : ' (dentro de tu saldo inicial)') : ''}.`
-        });
+        cards.push({ icon: '⏱️', title: 'Ritmo y proyección del mes', theme: overBudget ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100' : 'bg-cyan-50 border-cyan-200 text-cyan-950 dark:bg-cyan-950/50 dark:border-cyan-800 dark:text-cyan-100', text: `Promedio pagado: <strong>${fmtPen(dailyAvg)}/día</strong>. Proyección a ${daysInMonth} días: <strong>${fmtPen(projectedTotal)}</strong>${budget > 0 ? (overBudget ? ` (supera tu saldo inicial en ${fmtPen(projectedTotal - budget)})` : ' (dentro de tu saldo inicial)') : ''}.` });
 
         const avgTicket = totalAll / expenses.length;
         const maxExpense = [...expenses].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
-        cards.push({
-          icon: '📌',
-          title: 'Ticket promedio y pico',
-          theme: 'bg-slate-50 border-slate-200 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100',
-          text: `Promedio por movimiento: <strong>${fmtPen(avgTicket)}</strong>. Pico: <strong>${maxExpense.description}</strong> (${fmtPen(maxExpense.amount)}).`
-        });
+        cards.push({ icon: '📌', title: 'Ticket promedio y pico', theme: 'bg-slate-50 border-slate-200 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100', text: `Promedio por movimiento: <strong>${fmtPen(avgTicket)}</strong>. Pico: <strong>${maxExpense.description}</strong> (${fmtPen(maxExpense.amount)}).` });
 
         const smallItems = expenses.filter(e => Number(e.amount || 0) <= 25);
         if (smallItems.length >= 2) {
           const smallSum = smallItems.reduce((s, e) => s + Number(e.amount || 0), 0);
           const smallPct = totalAll > 0 ? Math.round((smallSum / totalAll) * 100) : 0;
-          cards.push({
-            icon: '🐜',
-            title: 'Gastos hormiga (≤ S/. 25)',
-            theme: 'bg-orange-50 border-orange-200 text-orange-950 dark:bg-orange-950/50 dark:border-orange-800 dark:text-orange-100',
-            text: `<strong>${smallItems.length} movimientos</strong> suman <strong>${fmtPen(smallSum)}</strong> (<strong>${smallPct}%</strong> del total).`
-          });
+          cards.push({ icon: '🐜', title: 'Gastos hormiga (≤ S/. 25)', theme: 'bg-orange-50 border-orange-200 text-orange-950 dark:bg-orange-950/50 dark:border-orange-800 dark:text-orange-100', text: `<strong>${smallItems.length} movimientos</strong> suman <strong>${fmtPen(smallSum)}</strong> (<strong>${smallPct}%</strong> del total).` });
         }
 
         const ownerPrefix = state.activeProfile.split(' ')[0]?.toLowerCase();
-        const otherSheets = Object.keys(state.profiles)
-          .filter(n => n !== 'Panel de Control de Gastos' && n !== state.activeProfile && n.toLowerCase().startsWith(ownerPrefix));
+        const otherSheets = Object.keys(state.profiles).filter(n => n !== 'Panel de Control de Gastos' && n !== state.activeProfile && n.toLowerCase().startsWith(ownerPrefix));
         if (otherSheets.length) {
           const prevName = otherSheets[otherSheets.length - 1];
           const prevTotal = getCleanExpenses(state.profiles[prevName]).reduce((s, e) => s + Number(e.amount || 0), 0);
           if (prevTotal > 0) {
             const diff = totalAll - prevTotal;
             const pct = Math.round((diff / prevTotal) * 100);
-            cards.push({
-              icon: '⚖️',
-              title: `vs. ${prevName}`,
-              theme: diff > 0
-                ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
-                : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
-              text: `Total ${diff >= 0 ? 'subió' : 'bajó'} <strong>${pct >= 0 ? '+' : ''}${pct}%</strong> (${diff >= 0 ? '+' : '-'}${fmtPen(Math.abs(diff))}) respecto a ${prevName}.`
-            });
+            cards.push({ icon: '⚖️', title: `vs. ${prevName}`, theme: diff > 0 ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100' : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100', text: `Total ${diff >= 0 ? 'subió' : 'bajó'} <strong>${pct >= 0 ? '+' : ''}${pct}%</strong> (${diff >= 0 ? '+' : '-'}${fmtPen(Math.abs(diff))}) respecto a ${prevName}.` });
           }
         }
 
@@ -1316,6 +1390,34 @@
         }).sort((a, b) => sortBy === 'amount_desc' ? Number(b.amount || 0) - Number(a.amount || 0) : sortBy === 'amount_asc' ? Number(a.amount || 0) - Number(b.amount || 0) : sortBy === 'date_asc' ? String(a.date || '').localeCompare(String(b.date || '')) : String(b.date || '').localeCompare(String(a.date || '')));
 
         document.getElementById('movementsCount').textContent = String(filtered.length);
+        const pendingItems = expenses.filter(e => !e.paid);
+        const quickPendingBtn = document.getElementById('regQuickPendingBtn');
+        const quickPendingPanel = document.getElementById('regPendingQuickPanel');
+        const quickPendingList = document.getElementById('regPendingQuickList');
+        if (quickPendingBtn && quickPendingPanel && quickPendingList) {
+          document.getElementById('regPendingCount').textContent = String(pendingItems.length);
+          quickPendingBtn.classList.toggle('hidden', pendingItems.length === 0);
+          if (pendingItems.length === 0) quickPendingPanel.classList.add('hidden');
+          quickPendingList.innerHTML = pendingItems.map(item => `
+            <div class="py-2 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <div class="font-semibold truncate text-slate-900 dark:text-slate-100">${item.description}</div>
+                <div class="text-[11px] text-slate-500 tabular-nums">${item.date} · ${CAT_ICONS[normalizeCategory(item.category)] || ''} ${normalizeCategory(item.category)} · ${fmtPen(item.amount)}</div>
+              </div>
+              <button type="button" data-quick-pay-id="${item.id}" class="btn-quick-pay px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shrink-0">Pagar</button>
+            </div>
+          `).join('');
+          quickPendingList.querySelectorAll('.btn-quick-pay').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const target = (p.expenses || []).find(x => x.id === btn.dataset.quickPayId);
+              if (!target) return;
+              target.paid = true; p.isDemo = false; saveState(); renderAll();
+              await syncPost({ action: 'togglePaid', row: target.row || 0, fecha: target.date, descripcion: target.description, monto: Number(target.amount || 0), pagado: true, metodoPago: normalizePaymentMethod(target.paymentMethod) });
+              showToast('Marcado como pagado');
+            });
+          });
+        }
+
         const list = document.getElementById('expensesList'); list.innerHTML = '';
         filtered.forEach(ex => {
           const cat = normalizeCategory(ex.category), methodLabel = normalizePaymentMethod(ex.paymentMethod);
@@ -1445,7 +1547,260 @@
         importInput.value = '';
       });
 
-      switchView('dashboard');
+      function populateSummaryFilters() {
+        const names = Object.keys(state.profiles).filter(n => n !== 'Panel de Control de Gastos');
+        const periodSel = document.getElementById('sumFilterPeriod');
+        const catSel = document.getElementById('sumFilterCategory');
+        if (!periodSel || !catSel) return;
+        const prevP = periodSel.value || 'active';
+        const prevC = catSel.value || 'all';
+        periodSel.innerHTML = `<option value="active">Hoja activa (${state.activeProfile})</option><option value="all">Todos los periodos</option>` +
+          names.map(n => `<option value="${n}">${n}</option>`).join('');
+        periodSel.value = (prevP === 'active' || prevP === 'all' || names.includes(prevP)) ? prevP : 'active';
+        catSel.innerHTML = `<option value="all">Todas las categorías (${CATEGORIES.length})</option>` +
+          CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+        catSel.value = (prevC === 'all' || CATEGORIES.includes(prevC)) ? prevC : 'all';
+      }
+
+      function renderSummaryView() {
+        populateSummaryFilters();
+        const periodVal = document.getElementById('sumFilterPeriod')?.value || 'active';
+        const ownerVal = document.getElementById('sumFilterOwner')?.value || 'all';
+        const catVal = document.getElementById('sumFilterCategory')?.value || 'all';
+        const methodVal = document.getElementById('sumFilterMethod')?.value || 'all';
+
+        const names = Object.keys(state.profiles).filter(n => n !== 'Panel de Control de Gastos');
+        const targetNames = periodVal === 'all' ? names : (periodVal === 'active' ? [state.activeProfile] : [periodVal]);
+
+        let totalIncome = 0, totalCreditLimit = 0, anyCreditActive = false;
+        const rows = [];
+        targetNames.forEach(name => {
+          const prof = state.profiles[name];
+          if (!prof) return;
+          const ownerMatch = ownerVal === 'all' || name.toLowerCase().includes(ownerVal.toLowerCase());
+          if (!ownerMatch && periodVal === 'all') return;
+          totalIncome += getEffectiveBudget(prof);
+          if (prof.hasCredit) {
+            anyCreditActive = true;
+            totalCreditLimit += getCreditLimit(prof);
+          }
+          getCleanExpenses(prof).forEach(ex => {
+            const cat = normalizeCategory(ex.category);
+            const method = normalizePaymentMethod(ex.paymentMethod);
+            if (catVal !== 'all' && cat !== catVal) return;
+            if (methodVal !== 'all' && method !== methodVal) return;
+            rows.push({ ...ex, sheetName: name, category: cat, paymentMethod: method });
+          });
+        });
+
+        const totalExpenses = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
+        const debitSum = rows.filter(r => r.paymentMethod === 'Efectivo / Débito').reduce((s, r) => s + Number(r.amount || 0), 0);
+        const creditSum = rows.filter(r => r.paymentMethod === 'Tarjeta Crédito').reduce((s, r) => s + Number(r.amount || 0), 0);
+        const pendingSum = rows.filter(r => !r.paid).reduce((s, r) => s + Number(r.amount || 0), 0);
+        const pendingCount = rows.filter(r => !r.paid).length;
+        const netBalance = totalIncome - totalExpenses;
+        const ratioPct = totalIncome > 0 ? (totalExpenses / totalIncome) * 100 : 0;
+
+        document.getElementById('sumNetBalance').textContent = fmtPen(netBalance);
+        document.getElementById('sumIncomeSub').textContent = `Ingresos: ${fmtPen(totalIncome)}`;
+        document.getElementById('sumExpenseSub').textContent = `Gastos: ${fmtPen(totalExpenses)}`;
+        document.getElementById('sumRatioPct').textContent = `${ratioPct.toFixed(1).replace('.', ',')}%`;
+        const ratioBar = document.getElementById('sumRatioBar');
+        ratioBar.style.width = `${Math.min(100, Math.max(0, ratioPct))}%`;
+        ratioBar.className = `h-full rounded-full transition-all duration-300 ${ratioPct > 100 ? 'bg-rose-500' : 'bg-emerald-500'}`;
+
+        document.getElementById('sumCreditUsed').textContent = fmtPen(creditSum);
+        document.getElementById('sumCreditAvail').textContent = anyCreditActive ? `Disponible TC: ${fmtPen(Math.max(0, totalCreditLimit - creditSum))}` : 'No activa';
+        document.getElementById('sumCreditLine').textContent = `Línea: ${fmtPen(totalCreditLimit)}`;
+
+        document.getElementById('sumPendingVal').textContent = fmtPen(pendingSum);
+        document.getElementById('sumPendingHint').textContent = pendingCount ? `${pendingCount} movimiento(s) pendiente(s)` : 'Todos los movimientos pagados';
+
+        const debitPct = totalExpenses > 0 ? (debitSum / totalExpenses) * 100 : 0;
+        const creditPct = totalExpenses > 0 ? (creditSum / totalExpenses) * 100 : 0;
+        document.getElementById('sumDebitAmount').textContent = fmtPen(debitSum);
+        document.getElementById('sumDebitBar').style.width = `${debitPct}%`;
+        document.getElementById('sumDebitPct').textContent = `${debitPct.toFixed(1).replace('.', ',')}% del total`;
+        document.getElementById('sumCreditMethodAmount').textContent = fmtPen(creditSum);
+        document.getElementById('sumCreditMethodBar').style.width = `${creditPct}%`;
+        document.getElementById('sumCreditMethodPct').textContent = `${creditPct.toFixed(1).replace('.', ',')}% del total`;
+        document.getElementById('sumFilteredCount').textContent = `${rows.length} registros`;
+
+        const byCat = {};
+        const countByCat = {};
+        rows.forEach(r => {
+          byCat[r.category] = (byCat[r.category] || 0) + Number(r.amount || 0);
+          countByCat[r.category] = (countByCat[r.category] || 0) + 1;
+        });
+        const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+        const maxCatVal = sortedCats[0]?.[1] || 1;
+
+        const barsWrap = document.getElementById('sumCategoryBars');
+        if (!sortedCats.length) {
+          barsWrap.innerHTML = '<p class="text-xs text-slate-500 py-4">No hay movimientos para los filtros seleccionados.</p>';
+        } else {
+          barsWrap.innerHTML = sortedCats.map(([cat, val], i) => {
+            const pctTotal = totalExpenses > 0 ? (val / totalExpenses) * 100 : 0;
+            const barWidth = (val / maxCatVal) * 100;
+            const color = CHART_COLORS[i % CHART_COLORS.length];
+            const isSelected = catVal === cat;
+            return `
+              <button type="button" data-sum-cat="${cat}" class="sum-cat-bar w-full text-left group rounded-xl p-1.5 -mx-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors ${isSelected ? 'ring-1 ring-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30' : ''}">
+                <div class="grid grid-cols-12 items-center gap-3 text-xs">
+                  <div class="col-span-4 sm:col-span-3 font-medium truncate">${CAT_ICONS[cat] || ''} ${cat}</div>
+                  <div class="col-span-5 sm:col-span-6 h-5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div class="h-full rounded-full transition-all duration-300" style="width:${barWidth}%;background:${color}"></div>
+                  </div>
+                  <div class="col-span-3 text-right tabular-nums font-semibold whitespace-nowrap">
+                    ${fmtPen(val)} <span class="text-[11px] text-slate-500 font-normal">(${pctTotal.toFixed(1).replace('.', ',')}%)</span>
+                  </div>
+                </div>
+              </button>`;
+          }).join('');
+          barsWrap.querySelectorAll('.sum-cat-bar').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const clicked = btn.dataset.sumCat;
+              const sel = document.getElementById('sumFilterCategory');
+              sel.value = sel.value === clicked ? 'all' : clicked;
+              renderSummaryView();
+            });
+          });
+        }
+
+        document.getElementById('sumIncomeDetailSub').textContent = `Todas las categorías respecto al total de ingresos (${fmtPen(totalIncome)})`;
+        const cardsGrid = document.getElementById('sumCategoryCardsGrid');
+        const allCatEntries = CATEGORIES.map((cat, i) => ({
+          cat,
+          val: byCat[cat] || 0,
+          cnt: countByCat[cat] || 0,
+          color: CHART_COLORS[i % CHART_COLORS.length]
+        })).sort((a, b) => b.val - a.val);
+
+        cardsGrid.innerHTML = allCatEntries.map(item => {
+          const incPct = totalIncome > 0 ? (item.val / totalIncome) * 100 : 0;
+          return `
+            <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2 bg-slate-50/50 dark:bg-slate-950/40">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold truncate">${CAT_ICONS[item.cat] || ''} ${item.cat}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">${item.cnt} mov.</span>
+              </div>
+              <div class="flex items-baseline justify-between gap-2 tabular-nums">
+                <span class="text-sm font-bold">${fmtPen(item.val)}</span>
+                <span class="text-[11px] text-slate-500">${incPct.toFixed(1).replace('.', ',')}% de ingresos</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full" style="width:${Math.min(100, incPct)}%;background:${item.color}"></div>
+              </div>
+            </div>`;
+        }).join('');
+        renderSummaryHistoryChart(names, ownerVal);
+      }
+
+      function renderSummaryHistoryChart(names, ownerVal) {
+        const canvas = document.getElementById('summaryHistoryChart');
+        const cardsWrap = document.getElementById('sumHistoryCards');
+        if (!canvas || !cardsWrap) return;
+
+        const filteredSheets = names.filter(n => ownerVal === 'all' || n.toLowerCase().includes(ownerVal.toLowerCase()));
+        const ordered = (filteredSheets.length ? filteredSheets : names).slice(-8);
+
+        const historyRows = ordered.map(name => {
+          const prof = state.profiles[name];
+          const income = getEffectiveBudget(prof);
+          const expenses = getCleanExpenses(prof).reduce((s, e) => s + Number(e.amount || 0), 0);
+          const net = income - expenses;
+          return { name, income, expenses, net };
+        });
+
+        cardsWrap.innerHTML = historyRows.map(r => `
+          <div class="rounded-xl border border-slate-200 dark:border-slate-800 p-3 bg-slate-50/60 dark:bg-slate-950/40 space-y-1 tabular-nums">
+            <div class="text-xs font-bold truncate">${r.name}</div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span>Ing: ${fmtPen(r.income)}</span>
+              <span>Gas: ${fmtPen(r.expenses)}</span>
+            </div>
+            <div class="text-xs font-bold ${r.net >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+              Neto: ${r.net >= 0 ? '+' : '-'}${fmtPen(Math.abs(r.net))}
+            </div>
+          </div>
+        `).join('');
+
+        if (typeof Chart === 'undefined') return;
+        const isDark = document.documentElement.classList.contains('dark');
+        const textColor = isDark ? '#cbd5e1' : '#334155';
+        const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.06)';
+        if (summaryHistoryChartInstance) summaryHistoryChartInstance.destroy();
+
+        summaryHistoryChartInstance = new Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels: historyRows.map(r => r.name),
+            datasets: [
+              { label: 'Ingresos', data: historyRows.map(r => Number(r.income.toFixed(2))), backgroundColor: '#10b981', borderRadius: 6 },
+              { label: 'Gastos', data: historyRows.map(r => Number(r.expenses.toFixed(2))), backgroundColor: '#f43f5e', borderRadius: 6 },
+              {
+                type: 'line',
+                label: 'Saldo Neto',
+                data: historyRows.map(r => Number(r.net.toFixed(2))),
+                borderColor: '#0ea5e9',
+                backgroundColor: '#0ea5e9',
+                borderWidth: 2.5,
+                tension: 0.3,
+                pointRadius: 4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: textColor, font: { size: 11 } } },
+              y: { grid: { color: gridColor }, ticks: { color: textColor, font: { size: 11 } } }
+            }
+          }
+        });
+      }
+
+      document.getElementById('regResetFilters')?.addEventListener('click', () => {
+        document.getElementById('searchInput').value = '';
+        document.getElementById('filterCategory').value = 'all';
+        document.getElementById('filterPaymentMethod').value = 'all';
+        document.getElementById('filterStatus').value = 'all';
+        document.getElementById('sortExpenses').value = 'date_desc';
+        renderAll();
+        scheduleSyncFilters();
+        showToast('Filtros limpiados');
+      });
+
+      document.getElementById('regQuickPendingBtn')?.addEventListener('click', () => {
+        document.getElementById('regPendingQuickPanel')?.classList.toggle('hidden');
+      });
+
+      document.getElementById('regPayAllPendingBtn')?.addEventListener('click', async () => {
+        const p = getCurrentProfile();
+        const pending = (p.expenses || []).filter(e => !e.paid);
+        if (!pending.length) return;
+        pending.forEach(item => { item.paid = true; });
+        p.isDemo = false; saveState(); renderAll();
+        for (const item of pending) {
+          await syncPost({ action: 'togglePaid', row: item.row || 0, fecha: item.date, descripcion: item.description, monto: Number(item.amount || 0), pagado: true, metodoPago: normalizePaymentMethod(item.paymentMethod) });
+        }
+        showToast(`${pending.length} pendiente(s) marcado(s) como pagado(s)`);
+      });
+
+      ['sumFilterPeriod', 'sumFilterOwner', 'sumFilterCategory', 'sumFilterMethod'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', renderSummaryView);
+      });
+      document.getElementById('sumResetFilters')?.addEventListener('click', () => {
+        document.getElementById('sumFilterPeriod').value = 'active';
+        document.getElementById('sumFilterOwner').value = 'all';
+        document.getElementById('sumFilterCategory').value = 'all';
+        document.getElementById('sumFilterMethod').value = 'all';
+        renderSummaryView();
+      });
+
+      switchView('summary');
       renderAll();
       pullFromDrive(true);
     })();
