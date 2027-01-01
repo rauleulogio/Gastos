@@ -1,4 +1,4 @@
-const CACHE = "gastos-pwa-v4";
+const CACHE = "gastos-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -30,8 +30,10 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
         return res;
       })
       .catch(() => caches.match(e.request))
