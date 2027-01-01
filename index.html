@@ -655,7 +655,7 @@
           function cleanup() { clearTimeout(timer); delete window[cbName]; script.remove(); }
           window[cbName] = (data) => { cleanup(); resolve(data); };
           const sep = cfg.url.includes('?') ? '&' : '?';
-          script.src = `${cfg.url}${sep}sheet=${encodeURIComponent(sheetName)}&token=${encodeURIComponent(cfg.token)}&callback=${cbName}`;
+          script.src = `${cfg.url}${sep}sheet=${encodeURIComponent(sheetName)}&token=${encodeURIComponent(cfg.token)}&callback=${cbName}&_ts=${Date.now()}`;
           script.onerror = () => { cleanup(); resolve(null); };
           document.body.appendChild(script);
         });
@@ -665,18 +665,29 @@
         const sheetName = state.activeProfile;
         const data = await pullFromDriveJsonp(sheetName);
         if (!data || !data.ok) { setSyncStatus(false); if (!silent) showToast('No se pudo sincronizar'); return; }
-        const deletedSheets = getDeletedSheets();
+
         if (Array.isArray(data.sheets)) {
-          data.sheets.forEach(name => {
-            if (!name || name === 'Panel de Control de Gastos') return;
-            if (deletedSheets.includes(name) && name !== state.activeProfile) return;
+          const validBackendSheets = data.sheets.filter(name => name && name !== 'Panel de Control de Gastos');
+
+          validBackendSheets.forEach(name => removeDeletedSheet(name));
+
+          validBackendSheets.forEach(name => {
             if (!state.profiles[name]) {
               const meta = detectSheetMonthYear(name, null);
               const hasCredit = defaultHasCreditForSheet(name, meta);
               state.profiles[name] = { isDemo: false, budget: 0, hasCredit, creditLimit: hasCredit ? DEFAULT_CREDIT_LIMIT : 0, monthIndex: meta.monthIndex, year: meta.year, incomes: [], expenses: [] };
             }
+            state.hiddenProfiles = (state.hiddenProfiles || []).filter(x => x !== name);
+          });
+
+          Object.keys(state.profiles).forEach(profileName => {
+            if (profileName === 'Panel de Control de Gastos') return;
+            if (!validBackendSheets.includes(profileName) && profileName !== state.activeProfile) {
+              delete state.profiles[profileName];
+            }
           });
         }
+
         const p = getCurrentProfile();
 
         if (data.meta && typeof data.meta === 'object') {
@@ -1028,174 +1039,165 @@
       }
 
       function renderInsights() {
-  const p = getCurrentProfile();
-  const expenses = getCleanExpenses(p);
-  const budget = getEffectiveBudget(p);
-  const hasCredit = Boolean(p.hasCredit);
-  const creditLimit = getCreditLimit(p);
+        const p = getCurrentProfile();
+        const expenses = getCleanExpenses(p);
+        const budget = getEffectiveBudget(p);
+        const hasCredit = Boolean(p.hasCredit);
+        const creditLimit = getCreditLimit(p);
 
-  const container = document.getElementById('insightsContainer');
-  if (!expenses.length) {
-    container.innerHTML = `<div class="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-500">Agrega movimientos en esta hoja para generar recomendaciones.</div>`;
-    return;
-  }
+        const container = document.getElementById('insightsContainer');
+        if (!expenses.length) {
+          container.innerHTML = `<div class="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 text-xs text-slate-500">Agrega movimientos en esta hoja para generar recomendaciones.</div>`;
+          return;
+        }
 
-  const totalAll = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-  const debitPaid = expenses
-    .filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Efectivo / Débito')
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
-  const creditPaid = expenses
-    .filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Tarjeta Crédito')
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
-  const paidAll = debitPaid + creditPaid;
-  const pending = expenses.filter(e => !e.paid).reduce((s, e) => s + Number(e.amount || 0), 0);
-  const generalBalance = budget - (hasCredit ? debitPaid : paidAll);
+        const totalAll = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const debitPaid = expenses
+          .filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Efectivo / Débito')
+          .reduce((s, e) => s + Number(e.amount || 0), 0);
+        const creditPaid = expenses
+          .filter(e => e.paid && normalizePaymentMethod(e.paymentMethod) === 'Tarjeta Crédito')
+          .reduce((s, e) => s + Number(e.amount || 0), 0);
+        const paidAll = debitPaid + creditPaid;
+        const pending = expenses.filter(e => !e.paid).reduce((s, e) => s + Number(e.amount || 0), 0);
+        const generalBalance = budget - (hasCredit ? debitPaid : paidAll);
 
-  const cards = [];
+        const cards = [];
 
-  // 1. Concentración por categoría
-  const byCat = {};
-  expenses.forEach(e => {
-    const c = normalizeCategory(e.category);
-    byCat[c] = (byCat[c] || 0) + Number(e.amount || 0);
-  });
-  const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
-  if (topCat) {
-    const topCatPct = totalAll > 0 ? Math.round((topCat[1] / totalAll) * 100) : 0;
-    cards.push({
-      icon: '📊',
-      title: 'Concentración por categoría',
-      theme: topCatPct >= 40
-        ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100'
-        : 'bg-sky-50 border-sky-200 text-sky-950 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-100',
-      text: `<strong>${topCat[0]}</strong> concentra el <strong>${topCatPct}%</strong> (${fmtPen(topCat[1])}).`
-    });
-  }
+        const byCat = {};
+        expenses.forEach(e => {
+          const c = normalizeCategory(e.category);
+          byCat[c] = (byCat[c] || 0) + Number(e.amount || 0);
+        });
+        const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
+        if (topCat) {
+          const topCatPct = totalAll > 0 ? Math.round((topCat[1] / totalAll) * 100) : 0;
+          cards.push({
+            icon: '📊',
+            title: 'Concentración por categoría',
+            theme: topCatPct >= 40
+              ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100'
+              : 'bg-sky-50 border-sky-200 text-sky-950 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-100',
+            text: `<strong>${topCat[0]}</strong> concentra el <strong>${topCatPct}%</strong> (${fmtPen(topCat[1])}).`
+          });
+        }
 
-  // 2. Fugas en gastos repetidos
-  const repMap = {};
-  expenses.forEach(e => {
-    const k = String(e.description || '').trim().toLowerCase();
-    if (!repMap[k]) repMap[k] = { name: e.description.trim(), count: 0, total: 0 };
-    repMap[k].count += 1;
-    repMap[k].total += Number(e.amount || 0);
-  });
-  const topRep = Object.values(repMap).filter(x => x.count >= 2).sort((a, b) => b.total - a.total)[0];
-  const repPct = topRep && totalAll > 0 ? Math.round((topRep.total / totalAll) * 100) : 0;
-  cards.push({
-    icon: '🔁',
-    title: 'Fugas en gastos repetidos',
-    theme: 'bg-violet-50 border-violet-200 text-violet-950 dark:bg-violet-950/50 dark:border-violet-800 dark:text-violet-100',
-    text: topRep
-      ? `<strong>${topRep.name}</strong> se repitió <strong>${topRep.count} veces</strong> (${fmtPen(topRep.total)}, <strong>${repPct}%</strong>).`
-      : 'Sin gastos repetidos 2+ veces en esta hoja.'
-  });
+        const repMap = {};
+        expenses.forEach(e => {
+          const k = String(e.description || '').trim().toLowerCase();
+          if (!repMap[k]) repMap[k] = { name: e.description.trim(), count: 0, total: 0 };
+          repMap[k].count += 1;
+          repMap[k].total += Number(e.amount || 0);
+        });
+        const topRep = Object.values(repMap).filter(x => x.count >= 2).sort((a, b) => b.total - a.total)[0];
+        const repPct = topRep && totalAll > 0 ? Math.round((topRep.total / totalAll) * 100) : 0;
+        cards.push({
+          icon: '🔁',
+          title: 'Fugas en gastos repetidos',
+          theme: 'bg-violet-50 border-violet-200 text-violet-950 dark:bg-violet-950/50 dark:border-violet-800 dark:text-violet-100',
+          text: topRep
+            ? `<strong>${topRep.name}</strong> se repitió <strong>${topRep.count} veces</strong> (${fmtPen(topRep.total)}, <strong>${repPct}%</strong>).`
+            : 'Sin gastos repetidos 2+ veces en esta hoja.'
+        });
 
-  // 3. Uso de Tarjeta de Crédito o modo Débito
-  if (hasCredit) {
-    const creditPct = creditLimit > 0 ? Math.round((creditPaid / creditLimit) * 100) : 0;
-    cards.push({
-      icon: '💳',
-      title: 'Uso de Tarjeta de Crédito',
-      theme: creditPct >= 50
-        ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
-        : 'bg-indigo-50 border-indigo-200 text-indigo-950 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-100',
-      text: `Usaste <strong>${creditPct}%</strong> de tu línea (${fmtPen(creditPaid)} de ${fmtPen(creditLimit)}).`
-    });
-  } else {
-    cards.push({
-      icon: '💵',
-      title: 'Modo Efectivo / Débito',
-      theme: 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
-      text: 'Esta hoja opera sin tarjeta de crédito.'
-    });
-  }
+        if (hasCredit) {
+          const creditPct = creditLimit > 0 ? Math.round((creditPaid / creditLimit) * 100) : 0;
+          cards.push({
+            icon: '💳',
+            title: 'Uso de Tarjeta de Crédito',
+            theme: creditPct >= 50
+              ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
+              : 'bg-indigo-50 border-indigo-200 text-indigo-950 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-100',
+            text: `Usaste <strong>${creditPct}%</strong> de tu línea (${fmtPen(creditPaid)} de ${fmtPen(creditLimit)}).`
+          });
+        } else {
+          cards.push({
+            icon: '💵',
+            title: 'Modo Efectivo / Débito',
+            theme: 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
+            text: 'Esta hoja opera sin tarjeta de crédito.'
+          });
+        }
 
-  // 4. Pendientes y liquidez + cobertura
-  const coverageText = pending <= 0
-    ? 'No tienes pendientes por cubrir.'
-    : generalBalance >= pending
-      ? `Tu saldo cubre los pendientes (${Math.round((pending / Math.max(generalBalance, 1)) * 100)}% de tu liquidez).`
-      : `Alerta: te faltarían <strong>${fmtPen(pending - Math.max(generalBalance, 0))}</strong> para cubrir pendientes.`;
-  cards.push({
-    icon: '⏳',
-    title: 'Pendientes y liquidez',
-    theme: generalBalance < pending && pending > 0
-      ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
-      : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
-    text: `Saldo disponible: <strong>${fmtPen(generalBalance)}</strong>. Pendientes: <strong>${fmtPen(pending)}</strong>. ${coverageText}`
-  });
+        const coverageText = pending <= 0
+          ? 'No tienes pendientes por cubrir.'
+          : generalBalance >= pending
+            ? `Tu saldo cubre los pendientes (${Math.round((pending / Math.max(generalBalance, 1)) * 100)}% de tu liquidez).`
+            : `Alerta: te faltarían <strong>${fmtPen(pending - Math.max(generalBalance, 0))}</strong> para cubrir pendientes.`;
+        cards.push({
+          icon: '⏳',
+          title: 'Pendientes y liquidez',
+          theme: generalBalance < pending && pending > 0
+            ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
+          text: `Saldo disponible: <strong>${fmtPen(generalBalance)}</strong>. Pendientes: <strong>${fmtPen(pending)}</strong>. ${coverageText}`
+        });
 
-  // 5. Ritmo diario y proyección mensual
-  const meta = detectSheetMonthYear(state.activeProfile, p);
-  const daysInMonth = new Date(meta.year, meta.monthIndex + 1, 0).getDate();
-  const now = new Date();
-  const isCurrentMonth = now.getFullYear() === meta.year && now.getMonth() === meta.monthIndex;
-  const elapsedDays = isCurrentMonth ? Math.max(1, now.getDate()) : daysInMonth;
-  const dailyAvg = paidAll / elapsedDays;
-  const projectedTotal = dailyAvg * daysInMonth;
-  const overBudget = budget > 0 && projectedTotal > budget;
-  cards.push({
-    icon: '⏱️',
-    title: 'Ritmo y proyección del mes',
-    theme: overBudget
-      ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100'
-      : 'bg-cyan-50 border-cyan-200 text-cyan-950 dark:bg-cyan-950/50 dark:border-cyan-800 dark:text-cyan-100',
-    text: `Promedio pagado: <strong>${fmtPen(dailyAvg)}/día</strong>. Proyección a ${daysInMonth} días: <strong>${fmtPen(projectedTotal)}</strong>${budget > 0 ? (overBudget ? ` (supera tu saldo inicial en ${fmtPen(projectedTotal - budget)})` : ' (dentro de tu saldo inicial)') : ''}.`
-  });
+        const meta = detectSheetMonthYear(state.activeProfile, p);
+        const daysInMonth = new Date(meta.year, meta.monthIndex + 1, 0).getDate();
+        const now = new Date();
+        const isCurrentMonth = now.getFullYear() === meta.year && now.getMonth() === meta.monthIndex;
+        const elapsedDays = isCurrentMonth ? Math.max(1, now.getDate()) : daysInMonth;
+        const dailyAvg = paidAll / elapsedDays;
+        const projectedTotal = dailyAvg * daysInMonth;
+        const overBudget = budget > 0 && projectedTotal > budget;
+        cards.push({
+          icon: '⏱️',
+          title: 'Ritmo y proyección del mes',
+          theme: overBudget
+            ? 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-100'
+            : 'bg-cyan-50 border-cyan-200 text-cyan-950 dark:bg-cyan-950/50 dark:border-cyan-800 dark:text-cyan-100',
+          text: `Promedio pagado: <strong>${fmtPen(dailyAvg)}/día</strong>. Proyección a ${daysInMonth} días: <strong>${fmtPen(projectedTotal)}</strong>${budget > 0 ? (overBudget ? ` (supera tu saldo inicial en ${fmtPen(projectedTotal - budget)})` : ' (dentro de tu saldo inicial)') : ''}.`
+        });
 
-  // 6. Ticket promedio y gasto más alto
-  const avgTicket = totalAll / expenses.length;
-  const maxExpense = [...expenses].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
-  cards.push({
-    icon: '📌',
-    title: 'Ticket promedio y pico',
-    theme: 'bg-slate-50 border-slate-200 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100',
-    text: `Promedio por movimiento: <strong>${fmtPen(avgTicket)}</strong>. Pico: <strong>${maxExpense.description}</strong> (${fmtPen(maxExpense.amount)}).`
-  });
+        const avgTicket = totalAll / expenses.length;
+        const maxExpense = [...expenses].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
+        cards.push({
+          icon: '📌',
+          title: 'Ticket promedio y pico',
+          theme: 'bg-slate-50 border-slate-200 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100',
+          text: `Promedio por movimiento: <strong>${fmtPen(avgTicket)}</strong>. Pico: <strong>${maxExpense.description}</strong> (${fmtPen(maxExpense.amount)}).`
+        });
 
-  // 7. Gastos hormiga (<= S/. 25)
-  const smallItems = expenses.filter(e => Number(e.amount || 0) <= 25);
-  if (smallItems.length >= 2) {
-    const smallSum = smallItems.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const smallPct = totalAll > 0 ? Math.round((smallSum / totalAll) * 100) : 0;
-    cards.push({
-      icon: '🐜',
-      title: 'Gastos hormiga (≤ S/. 25)',
-      theme: 'bg-orange-50 border-orange-200 text-orange-950 dark:bg-orange-950/50 dark:border-orange-800 dark:text-orange-100',
-      text: `<strong>${smallItems.length} movimientos</strong> suman <strong>${fmtPen(smallSum)}</strong> (<strong>${smallPct}%</strong> del total).`
-    });
-  }
+        const smallItems = expenses.filter(e => Number(e.amount || 0) <= 25);
+        if (smallItems.length >= 2) {
+          const smallSum = smallItems.reduce((s, e) => s + Number(e.amount || 0), 0);
+          const smallPct = totalAll > 0 ? Math.round((smallSum / totalAll) * 100) : 0;
+          cards.push({
+            icon: '🐜',
+            title: 'Gastos hormiga (≤ S/. 25)',
+            theme: 'bg-orange-50 border-orange-200 text-orange-950 dark:bg-orange-950/50 dark:border-orange-800 dark:text-orange-100',
+            text: `<strong>${smallItems.length} movimientos</strong> suman <strong>${fmtPen(smallSum)}</strong> (<strong>${smallPct}%</strong> del total).`
+          });
+        }
 
-  // 8. Comparativa vs. otra hoja del mismo titular
-  const ownerPrefix = state.activeProfile.split(' ')[0]?.toLowerCase();
-  const otherSheets = Object.keys(state.profiles)
-    .filter(n => n !== 'Panel de Control de Gastos' && n !== state.activeProfile && n.toLowerCase().startsWith(ownerPrefix));
-  if (otherSheets.length) {
-    const prevName = otherSheets[otherSheets.length - 1];
-    const prevTotal = getCleanExpenses(state.profiles[prevName]).reduce((s, e) => s + Number(e.amount || 0), 0);
-    if (prevTotal > 0) {
-      const diff = totalAll - prevTotal;
-      const pct = Math.round((diff / prevTotal) * 100);
-      cards.push({
-        icon: '⚖️',
-        title: `vs. ${prevName}`,
-        theme: diff > 0
-          ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
-          : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
-        text: `Total ${diff >= 0 ? 'subió' : 'bajó'} <strong>${pct >= 0 ? '+' : ''}${pct}%</strong> (${diff >= 0 ? '+' : '-'}${fmtPen(Math.abs(diff))}) respecto a ${prevName}.`
-      });
-    }
-  }
+        const ownerPrefix = state.activeProfile.split(' ')[0]?.toLowerCase();
+        const otherSheets = Object.keys(state.profiles)
+          .filter(n => n !== 'Panel de Control de Gastos' && n !== state.activeProfile && n.toLowerCase().startsWith(ownerPrefix));
+        if (otherSheets.length) {
+          const prevName = otherSheets[otherSheets.length - 1];
+          const prevTotal = getCleanExpenses(state.profiles[prevName]).reduce((s, e) => s + Number(e.amount || 0), 0);
+          if (prevTotal > 0) {
+            const diff = totalAll - prevTotal;
+            const pct = Math.round((diff / prevTotal) * 100);
+            cards.push({
+              icon: '⚖️',
+              title: `vs. ${prevName}`,
+              theme: diff > 0
+                ? 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-100'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-950 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-100',
+              text: `Total ${diff >= 0 ? 'subió' : 'bajó'} <strong>${pct >= 0 ? '+' : ''}${pct}%</strong> (${diff >= 0 ? '+' : '-'}${fmtPen(Math.abs(diff))}) respecto a ${prevName}.`
+            });
+          }
+        }
 
-  container.innerHTML = cards.map(c => `
-    <div class="rounded-2xl border p-4 space-y-1 ${c.theme}">
-      <div class="text-xs font-bold flex items-center gap-1.5"><span>${c.icon}</span><span>${c.title}</span></div>
-      <p class="text-xs leading-relaxed opacity-90">${c.text}</p>
-    </div>
-  `).join('');
-}
-
+        container.innerHTML = cards.map(c => `
+          <div class="rounded-2xl border p-4 space-y-1 ${c.theme}">
+            <div class="text-xs font-bold flex items-center gap-1.5"><span>${c.icon}</span><span>${c.title}</span></div>
+            <p class="text-xs leading-relaxed opacity-90">${c.text}</p>
+          </div>
+        `).join('');
+      }
 
       const editSheetModal = document.getElementById('editSheetModal'), editMonthSel = document.getElementById('editSheetMonthSelect');
       editMonthSel.innerHTML = MONTH_NAMES_ES.map((m, i) => `<option value="${i}">${m}</option>`).join('');
@@ -1449,22 +1451,22 @@
     })();
   </script>
   <script>
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker
-        .register('./sw.js', { updateViaCache: 'none' })
-        .then((reg) => {
-          reg.update();
-          let refreshing = false;
-          navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (refreshing) return;
-            refreshing = true;
-            window.location.reload();
-          });
-        })
-        .catch((err) => console.warn('SW register error:', err));
-    });
-  }
-</script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            reg.update();
+            let refreshing = false;
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+              if (refreshing) return;
+              refreshing = true;
+              window.location.reload();
+            });
+          })
+          .catch((err) => console.warn('SW register error:', err));
+      });
+    }
+  </script>
 </body>
 </html>
